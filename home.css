@@ -1,11 +1,12 @@
-/* Homepage: one painted screen. The sky is an oil painting in assets/sky-*.webp, made by background-src/paint.html.
-   The text is laid over it like a thin glaze: it multiplies with the paint beneath, so the brush
-   strokes show through the letters, and SVG filters in index.html wear its edges a little. */
+/* The day and night paintings share a horizon. The clock in daylight.js blends
+   them behind the moving cloud, meadow and sunflower layers. */
 :root {
-    --ink: #17233f;
-    --paint: #1d2f66;
-    --ink-soft: #2c3a5c;
-    --paper: #faf7ee;
+    --night: 0;
+    --warm: 0;
+    --sky-edge: #4888d1;
+    --ink: #0c1b39;
+    --paint: #152e5d;
+    --ink-soft: #182747;
     --sun: #9a4a0b;
     --halo: 0 0 10px rgba(250, 247, 238, .35);
     --text: 'Inter', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
@@ -16,7 +17,7 @@
 * { box-sizing: border-box; }
 .paint-defs { position: absolute; }
 /* On big windows the type grows with the page, like the flower. 1rem is 16px up to 1440 x 900. */
-html { color-scheme: light; background: #8fb6db; font-size: clamp(100%, min(1.111vw, 1.778vh), 250%); }
+html { color-scheme: light; background: var(--sky-edge); font-size: clamp(100%, min(1.111vw, 1.778vh), 250%); }
 body {
     margin: 0;
     min-height: 100vh;
@@ -27,10 +28,10 @@ body {
     font-size: 1rem;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
-    background: #8fb6db url("assets/sky-wide.webp?v=20261110-wind") center 75% / cover no-repeat;
+    background: #8fb6db url("assets/sky-wide.webp?v=20261213") center 75% / cover no-repeat;
 }
 @media (max-aspect-ratio: 4/5) {
-    body { background-image: url("assets/sky-tall.webp?v=20261110-wind"); background-position: center bottom; }
+    body { background-image: url("assets/sky-tall.webp?v=20261213"); background-position: center bottom; }
 }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--sun); }
@@ -47,14 +48,51 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
     overflow: hidden;
 }
 
+.home::before, .sky {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+[data-night] .home::before {
+    content: "";
+    background: url("assets/night-wide.webp?v=20261213") center 75% / cover no-repeat;
+    opacity: var(--night);
+}
+@media (max-aspect-ratio: 4/5) {
+    [data-night] .home::before { background-image: url("assets/night-tall.webp?v=20261213"); background-position: center bottom; }
+}
+[data-dark] {
+    color-scheme: dark;
+    --ink: #fff9e3;
+    --ink-soft: #ffedbf;
+    --paint: #ffedbb;
+    --sun: #ffe18a;
+    --halo: 0 1px 4px #0d153d;
+}
+/* Keep bright clouds behind the lettering in check during blue hour. */
+[data-dark] .home::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 65% 85% at 5% 43%, #10173c, transparent);
+    opacity: calc(1.43 - 1.3 * var(--night));
+}
+[data-dark] .name { filter: url(#paint-text) drop-shadow(0 2px 2px #141e4d80); }
+[data-twilight] .topbar { color: #fff9e3; --halo: 0 1px 4px #0d153d; filter: drop-shadow(0 1px 2px #141e4daa); }
+[data-dark] .brand { filter: none; }
+[data-dark] ::selection { color: #152444; }
+
 /* Safari on iOS can only fill the areas behind its status bar and toolbar with one flat colour,
    which it takes from a fixed element touching that edge. These strips give it the painting's
    sky for the top and its grass for the bottom. Other browsers never show them. */
 .edge { display: none; position: fixed; left: 0; right: 0; height: 6px; z-index: 3; pointer-events: none; }
 @supports (-webkit-touch-callout: none) {
     .edge { display: block; }
-    .edge-top { top: 0; background: #7ba0d0; }
-    .edge-bottom { bottom: 0; background: #638848; }
+    .edge-top { top: 0; background: var(--sky-edge); }
+    .edge-bottom { bottom: 0; background: color-mix(in srgb, #52763f, #132f46 calc(var(--night) * 100%)); }
 }
 
 /* The clouds are their own layer over the sky so sunflower.js can let them drift, and the meadow
@@ -64,11 +102,13 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: url("assets/clouds-wide.webp?v=20261110-wind") center 75% / cover repeat-x;
+    background: url("assets/clouds-wide.webp?v=20261213") center 75% / cover repeat-x;
+    opacity: calc(.96 - var(--night) * .73);
+    filter: sepia(calc(var(--warm) * .6)) saturate(calc(1 + var(--warm) * 1.2)) hue-rotate(calc(var(--warm) * -27deg));
     will-change: transform;
 }
 @media (max-aspect-ratio: 4/5) {
-    .clouds { background-image: url("assets/clouds-tall.webp?v=20261110-wind"); background-position: center bottom; }
+    .clouds { background-image: url("assets/clouds-tall.webp?v=20261213"); background-position: center bottom; }
 }
 .meadow { position: absolute; left: 0; z-index: 0; display: block; pointer-events: none; }
 .meadow-near { z-index: 1; }   /* the blades in front of the flower's foot */
@@ -93,7 +133,7 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
     font-size: clamp(3.4rem, 7.4vw, 7rem);
     line-height: .95;
     letter-spacing: -.012em;
-    color: #1d2f66;
+    color: var(--paint);
     filter: url(#paint-name);
 }
 .roles { list-style: none; margin: clamp(18px, 3.4vh, 2.125rem) 0 0; padding: 0; font-size: 1.125rem; }
@@ -126,7 +166,7 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
 }
 .resume-format { color: var(--ink-soft); font-size: .8125rem; font-weight: 500; }
 
-.links { position: relative; z-index: 2; display: flex; gap: .375rem; margin-left: -.75rem; }
+.links { position: relative; z-index: 2; display: flex; gap: .375rem; margin-left: -.75rem; color: #fff9df; filter: drop-shadow(0 1px 2px #112d38); }
 .links a { position: relative; display: inline-grid; place-items: center; width: 2.875rem; height: 2.875rem; border-radius: 50%; }
 .links a::before {
     content: "";
@@ -134,61 +174,86 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
     width: 2.875rem;
     height: 2.875rem;
     border-radius: 50%;
-    background: radial-gradient(rgba(250, 247, 238, .6), rgba(250, 247, 238, 0) 70%);
+    background: radial-gradient(#142f42a8, transparent 70%);
     z-index: -1;
 }
+.links a:hover, .links a:focus-visible { color: #ffdf82; outline-color: currentColor; }
 .links svg { width: 1.375rem; height: 1.375rem; }
 
 /* Where the sunflower grows. Its base sits in the grass, its head about level with the name. */
 .sunflower {
     position: absolute;
     z-index: 1;
-    right: clamp(24px, 11vw, 220px);
+    right: 9vw;
     bottom: clamp(6px, 2.5vh, 30px);
-    width: min(30vw, 40vh);
-    height: min(60vw, 78vh);
+    width: min(36vw, 46svh);
+    height: 95svh;
     pointer-events: none;
 }
 .sunflower canvas { display: block; width: 100%; height: 100%; }
-.sunflower-placeholder { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.sunflower-placeholder .sway { transform-origin: 152px 600px; animation: sway 5.5s ease-in-out infinite; }
-.sunflower-placeholder .leaf { transform-box: fill-box; animation: flutter 2.6s ease-in-out infinite; }
-.sunflower-placeholder .leaf-a { transform-origin: 100% 50%; }
-.sunflower-placeholder .leaf-b { transform-origin: 0 50%; animation-delay: -.9s; }
-.sunflower-placeholder .leaf-c { transform-origin: 0 50%; animation-delay: -1.7s; }
+.sunflower-placeholder {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+    transform-origin: 50% 100%;
+    animation: sway 5.5s ease-in-out infinite;
+    filter: brightness(calc(1 - var(--night) * .27)) sepia(calc(var(--warm) * .25));
+}
 @keyframes sway {
     0%, 100% { transform: rotate(-1.2deg); }
     35% { transform: rotate(2.6deg); }
     55% { transform: rotate(1.4deg); }
     75% { transform: rotate(3deg); }
 }
-@keyframes flutter {
-    0%, 100% { transform: rotate(0deg) scaleY(1); }
-    50% { transform: rotate(4deg) scaleY(.94); }
-}
-
 @media (max-width: 700px) {
     body { font-size: .9375rem; }
     .nav a { font-size: 1rem; }
-    .intro { padding-top: clamp(20px, 6vh, 56px); }
+    .intro { padding-top: clamp(16px, 4vh, 44px); }
     .name { font-size: clamp(3rem, 14vw, 4.5rem); }
     .roles { font-size: 1rem; }
-    .sunflower { right: -2vw; bottom: 1vh; width: 50vw; height: min(100vw, 54vh); }
+}
+@media (max-width: 700px) and (max-aspect-ratio: 1/1), (max-width: 510px) {
+    /* Leave space beside the shorter final role and resume for the crown. */
+    .home { grid-template-rows: auto auto minmax(138px, 1fr) auto; }
+    .links { grid-row: 4; }
+    .sunflower {
+        grid-row: 3 / 5;
+        right: -4vw;
+        bottom: -1vh;
+        width: min(54vw, 36svh);
+        height: min(66svh, 100% + 5.5rem);
+    }
+    [data-dark] .home::after { background: radial-gradient(ellipse 100% 70% at 18% 34%, #10173c, transparent); }
+}
+@media (max-width: 360px) {
+    .intro { padding-top: 12px; }
+    .roles { font-size: .9375rem; }
+}
+@media (min-width: 701px) and (max-aspect-ratio: 1/1) {
+    .sunflower { width: 42vw; right: 5vw; }
+    .name { font-size: 9vw; }
+    .clouds { --cloud-shift: 31vw; background-position-x: calc(50% + var(--cloud-shift)); }
 }
 @media (max-height: 560px) and (min-aspect-ratio: 4/5) {
-    .intro { padding-top: 16px; }
+    .home { padding-block: 6px; }
+    .intro { padding-top: 6px; }
+    .roles { margin-top: 12px; }
+    .roles li + li { margin-top: 0; }
+    .resume { margin-top: 0; }
     .name { font-size: clamp(2.6rem, 12vh, 4.25rem); }
+    .resume { color: #fff9df; text-shadow: 0 1px 3px #0b1d33, 0 0 8px #0b1d33; }
+    .resume-format { color: inherit; }
+}
+@media (min-width: 511px) and (max-height: 370px) {
+    .intro { padding-top: 0; }
+    .name { font-size: clamp(2rem, 6.5vw, 2.5rem); }
+    .name br { display: none; }
+    .roles { margin-top: 6px; }
+    .resume { padding-block: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .sunflower-placeholder .sway, .sunflower-placeholder .leaf { animation: none; }
-}
-
-/* Glaze the text into the painting where the browser can blend it. The colours are lighter
-   because they darken whatever paint lies under them. */
-@supports (mix-blend-mode: multiply) {
-    :root { --ink: #3c4a74; --ink-soft: #5a6892; --paint: #5d70a6; --sun: #a8642a; }
-    /* The name is thick paint and stays solid; .intro gives up its stacking context so the
-       lines under it can blend with the page. */
-    .intro { z-index: auto; }
-    .topbar, .roles, .resume { mix-blend-mode: multiply; }
+    .sunflower-placeholder { animation: none; }
 }

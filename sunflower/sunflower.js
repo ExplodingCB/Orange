@@ -8,10 +8,12 @@
 //      then a few thousand brush dabs. Every dab is pinned to a point on the model and
 //      goes through the same wind as the mesh, so the brushwork rides the flower and
 //      doesn't boil. A dab takes the shaded colour at its anchor, plus broken colour.
-//   3. The height buffer is lit from the upper left with a faint sheen, like paint.html
+//   3. The height buffer is lit by the local sun or moon with a faint sheen, like paint.html
 //      lights the background, and canvas weave shows where paint is thin.
 // Dab sizes are in the painting's own "units" (paint.html's `unit`), so they match the
 // background's dabs at any viewport size.
+
+import { light as daylight } from './daylight.js?v=20261213b';
 
 const TAU = Math.PI * 2;
 const GOLDEN = TAU * (1 - 1 / 1.618033988749895); // 137.508 degrees
@@ -36,11 +38,12 @@ uniform mat4 uM[7];   // 1 = head, 2.. = leaves (0 unused: the stem bends in dfm
 uniform vec4 uW;      // stem tip offset x, z; flutter strength; time
 uniform vec4 uV;      // world -> clip scale and offset
 uniform float uDrop;
-const vec3 SUN = vec3(-.5503, .6003, .5803);
-const vec3 LEM = vec3(.965, .824, .29), CAD = vec3(.945, .725, .157), ORA = vec3(.89, .604, .11),
-    SIE = vec3(.769, .435, .071), LAV = vec3(.63, .6, .72),
-    UMB = vec3(.247, .141, .063), RAW = vec3(.478, .29, .11), OCH = vec3(.85, .64, .2), VIO = vec3(.42, .32, .52),
-    G1 = vec3(.561, .682, .353), G2 = vec3(.42, .58, .275), G3 = vec3(.239, .4, .282), G4 = vec3(.427, .561, .525);
+uniform vec3 uSun;
+uniform vec2 uLight; // night, warmth
+const vec3 LEM = vec3(1., .931, .39), CAD = vec3(1., .765, .055), ORA = vec3(.975, .507, .045),
+    SIE = vec3(.66, .245, .06), LAV = vec3(.63, .6, .72),
+    UMB = vec3(.133, .072, .137), RAW = vec3(.49, .237, .104), OCH = vec3(1., .68, .12), VIO = vec3(.42, .32, .52),
+    G1 = vec3(.625, .75, .304), G2 = vec3(.31, .559, .248), G3 = vec3(.065, .305, .266), G4 = vec3(.286, .49, .53);
 
 // The one wind deformation, shared by the mesh and by every dab anchor.
 // f = (along 0..1, across -1..1, phase, flutter amplitude), m = (part, material, ao, flutter rad/s)
@@ -65,18 +68,20 @@ vec3 shade(float mt, vec3 n, vec2 q, float ao, float j) {
     float bk = step(n.z, 0.);
     n *= 1. - 2. * bk;
     float wr = mt < 1.5 ? .22 : .5;   // leaves and stem turn harder from light to shade
-    float t = clamp((dot(n, SUN) + wr) / (1. + wr), 0., 1.) * ao + j;
+    float t = clamp((dot(n, uSun) + wr) / (1. + wr), 0., 1.) * ao + j;
     float sk = .5 + .5 * n.y;
     vec3 c;
     if (mt > 2.5 && mt < 3.5) {
-        float w = clamp(.1 + .6 * q.x * q.x + .7 * (t - .5) + .3 * q.y, 0., 1.);
+        float w = clamp(.38 * q.x + .64 * (t - .5) + .26 * q.y, 0., 1.);
         c = mix(UMB, RAW, w);
-        c = mix(c, mix(RAW, OCH, .3 + .7 * q.y) * (.75 + .3 * t), smoothstep(.74, .88, q.x));
+        c = mix(c, mix(RAW, OCH, .3 + .7 * q.y) * (.75 + .3 * t), smoothstep(.78, .99, q.x));
         c = mix(c, VIO, clamp(1. - t, 0., 1.) * .25 * sk);
     } else if (mt > 1.5 && mt < 2.5) {
-        t = t * .82 + .12 * q.x - .1 * (1. - abs(q.y)) * (1. - q.x);
-        c = t < .25 ? mix(mix(SIE, LAV, .6), SIE, clamp(t * 4., 0., 1.)) : r4(SIE, ORA, CAD, LEM, (t - .25) / .75);
-        c = mix(c, LAV, clamp(.7 - t, 0., 1.) * .3 * sk);
+        // Deep red folds at the throat, lemon edges and a pale streak along the fold.
+        t = t * .81 + .21 * q.x - .12 * (1. - abs(q.y)) * (1. - q.x);
+        c = t < .25 ? mix(mix(SIE, UMB, .55), SIE, clamp(t * 4., 0., 1.)) : r4(SIE, ORA, CAD, LEM, (t - .25) / .75);
+        c = mix(c, vec3(1., .95, .59), .54 * smoothstep(.64, .95, t) * smoothstep(.42, .96, abs(q.y)));
+        c = mix(c, LAV, clamp(.62 - t, 0., 1.) * .19 * sk);
         c = mix(c, vec3(.83, .76, .47), bk * .35);
     } else {
         t = mt > 3.5 ? t * .8 : pow(max(t, 0.), .8) * (mt > .5 ? 1.06 : 1.2);
@@ -87,7 +92,13 @@ vec3 shade(float mt, vec3 n, vec2 q, float ao, float j) {
         } else if (mt < .5) c = mix(c, vec3(.62, .68, .36), .18);
         c = mix(c, G4, clamp(1. - t, 0., 1.) * .28 * sk);
     }
-    return c;
+    // Amber backlighting at the horizon, blue shadows and a silver edge by moonlight.
+    float rim = pow(1. - abs(n.z), 2.) * max(dot(n, uSun), 0.);
+    c *= mix(vec3(1.), vec3(1.09, .86, .74), uLight.y);
+    c += vec3(.5, .21, .06) * rim * uLight.y;
+    vec3 cool = c * vec3(.56, .64, .88) + vec3(.008, .041, .14);
+    if (mt > 1.5 && mt < 2.5) cool = mix(cool, c, .47 * smoothstep(.25, 1., t));
+    return mix(c, cool + vec3(.27, .38, .46) * rim, uLight.x);
 }`;
 
 const MESH_VS = COMMON + /* glsl */`
@@ -210,9 +221,10 @@ void main() {
     o1 = vec4(thick * alpha, 0., 0., alpha * .7);
 }`;
 
-// Light the paint relief from the upper left, as paint.html does at the end.
+// Light the paint relief from the same direction as the petals.
 const LIGHT_FS = /* glsl */`
 precision highp float;
+uniform vec3 uSun;
 uniform sampler2D uC, uH; uniform vec2 uR; uniform float uU;
 in vec2 vUv; out vec4 o;
 float hgt(vec2 d) {
@@ -230,10 +242,10 @@ void main() {
         e = hgt(vec2(1., 0.)), f = hgt(vec2(-1., -1.)), g = hgt(vec2(0., -1.)), h = hgt(vec2(1., -1.));
     vec2 gr = vec2(cc + 2. * e + h - a - 2. * d - f, a + 2. * b + cc - f - 2. * g - h) / 8.;
     vec3 n = normalize(vec3(-gr * 3.2, 1.));
-    const vec3 L = vec3(-.5503, .6003, .5803);
+    vec3 L = uSun;
     float diff = dot(n, L);
     float spec = pow(clamp(dot(n, normalize(L + vec3(0., 0., 1.))), 0., 1.), 30.);
-    o = vec4(c.rgb * (1. + .26 * (diff - L.z)) + .05 * spec * c.a, c.a);
+    o = vec4(c.rgb * (1. + .36 * (diff - L.z)) + .09 * spec * c.a, c.a);
 }`;
 
 // ---------------------------------------------------------------- surfaces
@@ -245,8 +257,10 @@ function petalS(th, L, W, p0, droop, twist, cup, rb, zb) {
     const cr = cos(th), sr = sin(th), d = droop || 1e-4;
     return (u, v) => {
         const a = p0 - d * u, sa = sin(a), ca = cos(a);
-        const w = W * 1.75 * pow(max(u, 0) + .12, .6) * pow(max(1 - u, 0), .55);
-        const lat = v * w, up = cup * v * v * w, ct = cos(twist * u), sn = sin(twist * u);
+        const w = W * 1.98 * pow(max(u, 0) + .07, .59) * pow(max(1 - u, 0), .51);
+        // A shallow pleat down the middle and a swept tip break up the radial outline.
+        const lat = v * w + W * (.7 * twist + .26 * sin(th * 5)) * u * u;
+        const up = (cup * v * v + .11 * cos(v * 6 + u * 2)) * w, ct = cos(twist * u), sn = sin(twist * u);
         const k = lat * sn + up * ct, tt = lat * ct - up * sn;
         const r = rb + L * (sin(p0) - sa) / d - k * sa;
         return [cr * r - sr * tt, sr * r + cr * tt, zb + L * (ca - cos(p0)) / d + k * ca];
@@ -297,18 +311,18 @@ function build(THREE, W, H, unit, meadow) {
     const petals = [];
     const ring = (n, off, L0, W0, p0, dr, rb, zb, amp, ao) => {
         for (let i = 0; i < n; i++) {
-            const L = L0 * R(.86, 1.14);
+            const L = L0 * R(.8, 1.18);
             petals.push({
-                S: petalS((i + off + R(-.2, .2)) * TAU / n, L, W0 * R(.88, 1.12), p0 + R(-.1, .1), dr + R(-.28, .3) + (r() < .12 ? .55 : 0), R(-.5, .5), R(.25, .6), rb, zb),
+                S: petalS((i + off + R(-.2, .2)) * TAU / n, L, W0 * R(.88, 1.12), p0 + R(-.1, .1), dr + R(-.28, .3) + (r() < .12 ? .55 : 0), R(-.73, .73), R(.32, .73), rb, zb),
                 L, W: W0, ph: r(), amp: amp * R(.7, 1.3), ao, fq: R(9, 15),
                 lit: R(.84, 1) * (1 - .2 * (.5 + .5 * cos((i + off) * TAU / n + .75))),   // lower right is away from the sun
             });
         }
     };
-    ring(34, 0, .3, .05, .2, .5, DISK_R * .97, DISK_Z - .004, .02, .45);
-    ring(21, .5, .26, .046, .5, .45, DISK_R * .95, DISK_Z + .006, .011, .72);
+    ring(34, 0, .315, .052, .18, .58, DISK_R * .97, DISK_Z - .004, .02, .45);
+    ring(21, .5, .26, .052, .57, .48, DISK_R * .95, DISK_Z + .006, .011, .72);
     const petalAt = (pt) => (u, v) => [u, v, pt.ph, pt.amp, 1, 2, (pt.ao + (1 - pt.ao) * sstep(0, .55, u)) * pt.lit, pt.fq];
-    for (const pt of petals) grid(pt.S, 9, 4, petalAt(pt));
+    for (const pt of petals) grid(pt.S, 12, 8, petalAt(pt));
     const bracts = [];
     for (let i = 0; i < 21; i++) {
         const L = R(.17, .23), S = petalS((i + .25 + R(-.2, .2)) * TAU / 21, L, .055, -.3, -.6, 0, .3, DISK_R * .8, DISK_Z - .03);
@@ -335,7 +349,7 @@ function build(THREE, W, H, unit, meadow) {
     }
 
     // ---- framing. The head is turned toward the sun, up and to the left.
-    const hz = new THREE.Vector3(-.5, .1, .86).normalize();
+    const hz = new THREE.Vector3(-.4, .16, .9).normalize();
     const hx = new THREE.Vector3(0, 1, 0).cross(hz).normalize();
     const headR = new THREE.Matrix4().makeBasis(hx, hz.clone().cross(hx), hz);
     let x0 = 9, x1 = -9, y1 = -9;
@@ -344,16 +358,16 @@ function build(THREE, W, H, unit, meadow) {
         const x = he[0] * P[i] + he[4] * P[i + 1] + he[8] * P[i + 2], y = he[1] * P[i] + he[5] * P[i + 1] + he[9] * P[i + 2];
         x0 = min(x0, x); x1 = max(x1, x); y1 = max(y1, y);
     }
-    const ppw = .5 * W / (x1 - x0);           // CSS px per world unit: the head spans half the box
+    const ppw = min(.68 * W / (x1 - x0), .32 * H);   // leave room for the stem to sway
     const wW = W / ppw, wH = H / ppw, k = ppw / unit;   // k: painting units per world unit
-    const neck = new THREE.Vector3(-.13, .92 * wH - y1, .05);   // head top 8% below the box top
+    const neck = new THREE.Vector3(-.09, .957 * wH - y1, .05);   // head top just below the box top
 
     // Colour of the painted meadow behind a point (world units from the foot of the stem).
     const pick = (x, y) => meadow?.(x * ppw, y * ppw) || [.42 + .2 * r(), .58 + .12 * r(), .28 + .06 * r()];
 
     // ---- stem: tapered, a gentle S, hooking forward into the back of the head
     const hy = neck.y, V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-    const curve = new THREE.CatmullRomCurve3([V3(0, 0, 0), V3(.1, .3 * hy, .03), V3(0, .62 * hy, -.02), V3(-.13, .86 * hy, -.07),
+    const curve = new THREE.CatmullRomCurve3([V3(0, 0, 0), V3(.055, .3 * hy, .03), V3(0, .62 * hy, -.02), V3(-.09, .86 * hy, -.07),
         neck.clone().addScaledVector(hz, -.14).add(V3(0, -.02, 0)), neck]);
     const Ls = curve.getLength(), HIDE = .008;   // the foot stands behind the meadow's nearer blades
     const stemR = (s) => .034 - .013 * s + .01 * sstep(.93, 1, s);
@@ -366,8 +380,8 @@ function build(THREE, W, H, unit, meadow) {
 
     // ---- leaves: alternate, heart-shaped, the lower ones bigger and drooping more
     const leaves = [
-        [.2, 3.4, .62, .14, .45, 1.5], [.33, -.25, .57, .13, .5, 1.35], [.46, 2.85, .5, .12, .6, 1.15],
-        [.59, .3, .42, .1, .7, .95], [.71, 3.4, .32, .08, .8, .75],
+        [.22, 3.4, .565, .1, .38, 1.5], [.35, -.25, .49, .09, .5, 1.35], [.485, 2.85, .485, .11, .53, 1.15],
+        [.615, .3, .39, .1, .6, .95], [.705, 3.4, .29, .08, .75, .75],
     ].map(([s, az, Lb, lp, el, a], i) => {
         const lf = { s, az, el, Lb, W: Lb * .42, ph: r(), fq: R(7, 11), amp: .07 * Lb, c: curve.getPointAt(s) };
         lf.S = leafS(Lb, lf.W, a, lp, R(.38, .55), R(.1, .18), R(0, 6));
@@ -382,9 +396,13 @@ function build(THREE, W, H, unit, meadow) {
     const mats = Array.from({ length: 7 }, () => new THREE.Matrix4());
     const A = new THREE.Matrix4(), B = new THREE.Matrix4();
     const wind = new THREE.Vector4(), dropU = { value: 0 };
+    // A longer stem has more travel at the crown. Ease gusts near the
+    // edge of the canvas, leaving space for twisting petals and brush tips.
+    const sway = .40 * wW - x1 - neck.x;
     // th, thz: angle of the stem tip (rad) across and in depth. thl: th as the head feels it, late.
     const pose = (th, thz, thl, flut, t) => {
-        const D = th * Ls / 2, Dz = thz * Ls / 2, drop = dropU.value = (D * D + Dz * Dz) / Ls * 2 / 3;
+        const D = sway * Math.tanh(th * Ls / (2 * sway)), Dz = thz * Ls / 2;
+        const drop = dropU.value = (D * D + Dz * Dz) / Ls * 2 / 3;
         wind.set(D, Dz, flut, t);
         mats[1].makeTranslation(neck.x + D, neck.y - drop, neck.z + Dz)
             .multiply(A.makeRotationZ(-thl)).multiply(A.makeRotationX(.5 * abs(thl) + thz + .012 * flut * sin(t * 1.3))).multiply(headR);
@@ -413,6 +431,13 @@ function build(THREE, W, H, unit, meadow) {
         }
     }
     for (const b of bracts) dab(b.S, .55, 0, 0, [.55, 0, 0, 0], [1, 4, .85, 0], clamp(b.L * k * .75, 9, 24), R(5, 6.5));
+    // Fine, broken highlights follow the turn of individual petals.
+    for (const pt of petals) {
+        const v = R(.45, .82) * (r() < .5 ? -1 : 1);
+        const u = R(.55, .85);
+        dab(pt.S, u, v, -.09 * v, petalAt(pt)(u, v), [1, 2, 1.14, pt.fq],
+            pt.L * k * R(.32, .59), R(1.5, 3), .87, .045);
+    }
     const Rk = DISK_R * k, nd = round(PI * Rk * Rk / 55 * 2.4);
     for (let j = 0; j < nd; j++) {   // along the spiral of the florets
         const i = (j + r()) / nd * NF * .86, u = sqrt(i / NF), ao = 1 - .15 * exp(-u * u / .09);
@@ -421,6 +446,14 @@ function build(THREE, W, H, unit, meadow) {
     for (let j = 0, nr = round(TAU * Rk / 4.2); j < nr; j++) {   // the ring of yellow-tipped florets
         const u = R(.86, .97);
         dab(domeS, u, (j + R(-.3, .3)) / nr * 2, R(-.25, .25), [u, R(.6, 1), 0, 0], [1, 3, 1, 0], R(7, 10), R(4.5, 5.5), 1, .06);
+    }
+    // Pick out the Fibonacci spiral with pollen on the raised tips of the florets.
+    for (let i = 0; i < NF; i++) {
+        const u = sqrt((i + .5) / NF);
+        if (r() < .26) continue;
+        const size = Rk * R(.038, .071);
+        dab(domeS, u, i * GOLDEN / PI, .88, [u, 1, 0, 0], [1, 3, R(1, 1.42), 0],
+            size * 1.5, size, R(.65, 1), .09);
     }
     for (let j = 0, n = ceil(Ls * k / 10); j < n; j++) {   // lengthwise up the stem, a lit side and a shaded side
         const s = (j + .5 + R(-.2, .2)) / n, wu = stemR(s) * 2 * k, ao = 1 - .3 * sstep(.72, .95, s);
@@ -514,7 +547,8 @@ layout(location = 0) in vec4 aR;   // root x, y (px from the layer's top left), 
 layout(location = 1) in vec3 aB;   // lean at rest, phase, depth in the field 0..1
 layout(location = 2) in vec3 aC;
 uniform vec2 uS; uniform vec3 uP, uG[3];   // uP: time, flower x, px per unit
-out vec3 c; out vec2 q;
+uniform vec2 uLight;
+out vec3 c; out vec2 q; flat out int bloom;
 void main() {
     float t = float(gl_VertexID >> 1) / 7., sd = float(gl_VertexID & 1) * 2. - 1.;
     float tl = uP.x - (aR.x - uP.y) / (420. * uP.z) + .4 * sin(aR.x * .011 / uP.z + aB.z * 4.);
@@ -523,18 +557,37 @@ void main() {
     float f = .021 + .042 * (.5 * sin(.53 * tl + 1.3) + .3 * sin(.91 * tl + 4.1) + .2 * sin(1.67 * tl + .5)) + .1 * g;
     // The root stays put and the blade curls over more toward its tip.
     float k = f * 4.6 + sin(tl * (2.2 + aB.y) + aB.y * 40.) * .07 * (.4 + 1.5 * g);
+    // A negative width marks a flower head attached to a companion stalk.
+    bloom = aR.w < 0. ? 1 : 0;
+    float row = t;
+    if (bloom == 1) t = 1.;
     float a = aB.x + k * t;
     vec2 p = abs(k * t) < .002 ? t * vec2(sin(aB.x), -cos(aB.x)) : vec2(cos(aB.x) - cos(a), sin(aB.x) - sin(a)) / k;
     float w = aR.w * (1. - .25 * t * t) * pow(max(1. - t, 0.), .55) * min(1., t * 9. + .35);
     vec2 pos = aR.xy + p * aR.z + vec2(cos(a), sin(a)) * sd * (w + 1.);
     q = vec2(sd * (w + 1.), w);
-    c = aC;
+    vec3 dusk = aC * vec3(1.17, .81, .73);
+    vec3 cool = vec3(.15 * aC.r, .39 * aC.g, .35 * aC.g + .09);
+    c = mix(mix(aC, dusk, uLight.y), cool, uLight.x);
+    if (bloom == 1) {
+        q = vec2(sd, row * 2. - 1.);
+        vec2 offset = q * vec2(1., .55 + .4 * aB.y);
+        pos = aR.xy + p * aR.z - mat2(cos(a), sin(a), -sin(a), cos(a)) * offset * aR.w;
+        c = aC * mix(vec3(1.), vec3(.43, .53, .8), uLight.x);
+    }
     gl_Position = vec4(pos.x / uS.x * 2. - 1., 1. - pos.y / uS.y * 2., 0., 1.);
 }`;
 const BLADE_FS = `#version 300 es
 precision highp float;
-in vec3 c; in vec2 q; out vec4 o;
+in vec3 c; in vec2 q; flat in int bloom; out vec4 o;
 void main() {
+    if (bloom == 1) {
+        float d = length(q), f = cos(5. * atan(q.y, q.x));
+        float al = 1. - smoothstep(.66 + .16 * f, .85 + .15 * f, d);
+        vec3 petals = c * (.94 + .18 * f - .24 * q.y);
+        o = vec4(mix(c * vec3(.88, .5, .12), petals, smoothstep(.23, .39, d)) * al, al);
+        return;
+    }
     float al = clamp(q.y + .5 - abs(q.x), 0., 1.) * .96;
     float s = q.x / max(q.y, .5);
     o = vec4(c * (1. + .05 * s + .04 * smoothstep(.5, 0., abs(s + .2))) * al, al);   // a lit side and a streak
@@ -555,7 +608,10 @@ function bladeLayer() {
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
     gl.useProgram(prog);
-    const uni = { S: gl.getUniformLocation(prog, 'uS'), P: gl.getUniformLocation(prog, 'uP'), G: gl.getUniformLocation(prog, 'uG') };
+    const uni = {
+        light: gl.getUniformLocation(prog, 'uLight'), S: gl.getUniformLocation(prog, 'uS'),
+        P: gl.getUniformLocation(prog, 'uP'), G: gl.getUniformLocation(prog, 'uG'),
+    };
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     [[4, 0], [3, 16], [3, 28]].forEach(([n, off], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(i, 1); });
     gl.enable(gl.BLEND);
@@ -575,6 +631,7 @@ function bladeLayer() {
         },
         draw(t, g, fx, unit) {
             if (!count || gl.isContextLost()) return;
+            gl.uniform2f(uni.light, daylight.night, daylight.warm);
             gl.uniform2f(uni.S, size[0], size[1]);
             gl.uniform3f(uni.P, t, fx, unit);
             gl.uniform3fv(uni.G, g);
@@ -600,11 +657,15 @@ function scenery(home, host) {
             unit = u;
             if (clouds) {   // widen the cloud layer by a tile each side, so it can slide and wrap
                 tile = field.iw * m.sc;
-                Object.assign(clouds.style, { left: -tile + 'px', right: 'auto', width: m.W + 2 * tile + 'px', backgroundSize: tile + 'px auto', backgroundPositionX: m.ox + tile + 'px' });
+                Object.assign(clouds.style, {
+                    left: -tile + 'px', right: 'auto', width: m.W + 2 * tile + 'px',
+                    backgroundSize: tile + 'px auto',
+                    backgroundPositionX: `calc(${m.ox + tile}px + var(--cloud-shift, 0px))`,
+                });
             }
             if (!near) return;
             const hz = m.oy + (field.iw > field.ih ? .84 : .86) * field.ih * m.sc;   // the horizon on the page
-            const top = max(0, Math.floor(hz - 30 * u)), deep = m.H - hz, blades = [];
+            const top = max(0, Math.floor(hz - 70 * u)), deep = m.H - hz, blades = [];
             if (deep >= 8) {
                 const pick = (x, y) => {
                     const i = (clamp(round((y - m.oy) / m.sc / 4), 0, field.h - 1) * field.w + clamp(round((x - m.ox) / m.sc / 4), 0, field.w - 1)) * 4;
@@ -619,6 +680,23 @@ function scenery(home, host) {
                     const lean = .16 + .5 * sin(bx * .009 / u + by * .02 / u) * sin(bx * .0031 / u + 1.7) + R(-.14, .14);
                     const c = pick(bx + R(-3, 3) * u, min(by, m.H - 1) - len * R(.2, .6)), v = 1 + R(-.06, .06) - (r() < .15 ? .1 : 0);
                     blades.push([bx, by, len, hw, lean, r(), ft, c[0] * v, c[1] * v, c[2] * v]);
+                }
+                // Patches of cornflowers, poppies and daisies. Each pair shares a
+                // root, bend and phase so the blossom stays on its stem in a gust.
+                const colors = [[.54, .59, .98], [1, .32, .18], [1, .95, .72]];
+                for (let i = 0; i < m.W / (68 * u); i++) {
+                    const x = r() * m.W, y = hz + R(.28, 1.1) * deep;
+                    const color = colors[Math.floor(r() * colors.length)];
+                    const count = R(2, 7);
+                    for (let j = 0; j < count; j++) {
+                        const bx = x + R(-39, 39) * u, by = y + R(-.1, .1) * deep;
+                        const ft = clamp((by - hz) / deep, 0, 1);
+                        if (bx < m.W * .045 + 215 && by > m.H - 65) continue;
+                        const len = R(36, 61) * (.7 + ft * .74) * u;
+                        const bend = [R(-.3, .45), r(), ft];
+                        blades.push([bx, by, len, u, ...bend, .33, .47, .21]);
+                        blades.push([bx, by, len, -R(3.5, 8) * (.6 + ft) * u, ...bend, ...color]);
+                    }
                 }
                 blades.sort((a, b) => a[1] - b[1]);
             }
@@ -664,6 +742,7 @@ function mount(THREE, host) {
     const rtP = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, generateMipmaps: false });
     const streak = streaks(THREE);
     const U = {
+        uSun: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector2() },
         uM: { value: null }, uW: { value: null }, uV: { value: null }, uDrop: { value: 0 }, uHide: { value: 0 },
         uR: { value: new THREE.Vector2() }, uU: { value: 1 }, uGr: { value: 0 }, uE: { value: new THREE.Vector2() },
         uZ: { value: rtM.depthTexture }, uT: { value: rtM.texture }, uSt: { value: streak },
@@ -709,6 +788,10 @@ function mount(THREE, host) {
 
     const draw = (dt = 0) => {
         if (!model) return;
+        const { phase, night, warm, sun, moon } = daylight;
+        // Ease back to ambient light while the sun and moon trade places.
+        U.uSun.value.set(-.59 + .65 * (phase - .5) * (sun + moon), .15 + .8 * sin(phase * PI), .6).normalize();
+        U.uLight.value.set(night, warm);
         const calm = still.matches;
         if (calm) model.pose(.02, 0, .02, 0, 0); else model.pose(th, tz, hist.length ? lagged() : th, flut, T);
         U.uDrop.value = model.dropU.value;
@@ -824,15 +907,16 @@ function mount(THREE, host) {
 
     const ro = new ResizeObserver(resize);
     const io = new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; kick(); });
-    const onVis = () => kick(), onStill = () => kick(true), onLost = (e) => { e.preventDefault(); fail('context lost'); };
+    const onVis = () => kick(), redraw = () => kick(true), onLost = (e) => { e.preventDefault(); fail('context lost'); };
     function destroy() {
         if (dead) return;
         dead = true;
         cancelAnimationFrame(raf);
         ro.disconnect(); io.disconnect();
         document.removeEventListener('visibilitychange', onVis);
-        still.removeEventListener('change', onStill);
+        still.removeEventListener('change', redraw);
         coarse.removeEventListener('change', resize);
+        removeEventListener('lightchange', redraw);
         removeEventListener('resize', resize);
         removeEventListener('pagehide', destroy);
         canvas.removeEventListener('webglcontextlost', onLost);
@@ -846,8 +930,9 @@ function mount(THREE, host) {
     }
     host.appendChild(canvas);
     document.addEventListener('visibilitychange', onVis);
-    still.addEventListener('change', onStill);
+    still.addEventListener('change', redraw);
     coarse.addEventListener('change', resize);
+    addEventListener('lightchange', redraw);
     addEventListener('resize', resize);   // the dab scale follows the viewport, not only the box
     addEventListener('pagehide', destroy);
     canvas.addEventListener('webglcontextlost', onLost);

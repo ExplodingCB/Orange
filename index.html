@@ -15,8 +15,8 @@
     <meta property="og:description" content="Chase Culbertson studies Computer Engineering at Purdue, builds software, and is CEO of SculptorAI, a nonprofit AI research lab.">
     <meta property="og:url" content="https://explodingcb.com/">
     <meta property="og:locale" content="en_US">
-    <meta property="og:image" content="https://explodingcb.com/assets/chase-share-v3.jpg">
-    <meta property="og:image:secure_url" content="https://explodingcb.com/assets/chase-share-v3.jpg">
+    <meta property="og:image" content="https://explodingcb.com/assets/chase-share-v4.jpg">
+    <meta property="og:image:secure_url" content="https://explodingcb.com/assets/chase-share-v4.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -27,19 +27,20 @@
     <meta name="twitter:creator" content="@ExplodingCB">
     <meta name="twitter:title" content="Chase Culbertson">
     <meta name="twitter:description" content="Chase Culbertson studies Computer Engineering at Purdue, builds software, and is CEO of SculptorAI, a nonprofit AI research lab.">
-    <meta name="twitter:image" content="https://explodingcb.com/assets/chase-share-v3.jpg">
+    <meta name="twitter:image" content="https://explodingcb.com/assets/chase-share-v4.jpg">
     <meta name="twitter:image:alt" content="Chase Culbertson, Computer Engineering at Purdue. His name painted over a blue sky, with a sunflower standing in a green meadow.">
 
     <link rel="icon" href="assets/logo.svg?v=20261030" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/chase.png">
-    <link rel="preload" as="image" href="assets/sky-wide.webp?v=20261110-wind" media="(min-aspect-ratio: 4/5)" fetchpriority="high">
-    <link rel="preload" as="image" href="assets/sky-tall.webp?v=20261110-wind" media="(max-aspect-ratio: 4/5)" fetchpriority="high">
+    <link rel="preload" as="image" href="assets/sky-wide.webp?v=20261213" media="(min-aspect-ratio: 4/5)" fetchpriority="high">
+    <link rel="preload" as="image" href="assets/sky-tall.webp?v=20261213" media="(max-aspect-ratio: 4/5)" fetchpriority="high">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,600,100,1&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="home.css?v=20261110-scale">
+    <link rel="stylesheet" href="home.css?v=20261213b">
+    <link rel="modulepreload" href="sunflower/daylight.js?v=20261213b">
     <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }</script>
-    <script type="module" src="sunflower/sunflower.js?v=20261110-foot"></script>
+    <script type="module" src="sunflower/sunflower.js?v=20261213b"></script>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -101,9 +102,9 @@
             <feTurbulence type="fractalNoise" baseFrequency=".02 .12" numOctaves="3" seed="9" result="bristle"/>
             <feGaussianBlur in="ink" stdDeviation="2.2" result="soft"/>
             <feComposite in="soft" in2="bristle" operator="arithmetic" k1=".45" k2=".7" k3="0" k4="0" result="height"/>
-            <feDiffuseLighting in="height" surfaceScale="2.4" diffuseConstant="1.15" lighting-color="#fff" result="lit"><feDistantLight azimuth="225" elevation="52"/></feDiffuseLighting>
+            <feDiffuseLighting in="height" surfaceScale="1.2" diffuseConstant="1.15" lighting-color="#fff" result="lit"><feDistantLight azimuth="225" elevation="52"/></feDiffuseLighting>
             <feComposite in="ink" in2="lit" operator="arithmetic" k1=".95" k2=".38" k3="0" k4="0" result="shaded"/>
-            <feSpecularLighting in="height" surfaceScale="2.4" specularConstant=".22" specularExponent="18" lighting-color="#dfe8ff" result="spec"><feDistantLight azimuth="225" elevation="52"/></feSpecularLighting>
+            <feSpecularLighting in="height" surfaceScale="1.2" specularConstant=".06" specularExponent="18" lighting-color="#dfe8ff" result="spec"><feDistantLight azimuth="225" elevation="52"/></feSpecularLighting>
             <feComposite in="spec" in2="shaded" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
             <feComposite in2="ink" operator="in"/>
         </filter>
@@ -113,6 +114,7 @@
         </filter>
     </svg>
     <div class="home">
+        <canvas class="sky" aria-hidden="true"></canvas>
         <div class="clouds" aria-hidden="true"></div>
         <header class="topbar">
             <a class="mark" href="./" aria-label="Chase Culbertson, home">
@@ -124,7 +126,7 @@
         </header>
 
         <main class="intro">
-            <h1 class="name">Chase<br>Culbertson</h1>
+            <h1 class="name">Chase <br>Culbertson</h1>
             <ul class="roles">
                 <li><a href="https://www.purdue.edu" target="_blank" rel="noopener noreferrer"><span class="brand brand-purdue" aria-hidden="true"></span><span>Computer Engineering <span class="at">@</span> Purdue</span></a></li>
                 <li><a href="https://comma.ai" target="_blank" rel="noopener noreferrer"><span class="brand brand-comma" aria-hidden="true"></span><span>Datacenter intern <span class="at">@</span> comma.ai</span></a></li>
@@ -140,61 +142,9 @@
             <a href="mailto:chase@explodingcb.com" aria-label="Email chase@explodingcb.com"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z"/></svg></a>
         </footer>
 
-        <!--
-            Sunflower stage. The 3D sunflower (sunflower/sunflower.js) mounts its canvas in
-            here and removes the .sunflower-placeholder SVG once its first frame is drawn.
-            Until then, or without WebGL, the placeholder below sways in its place.
-        -->
+        <!-- Keep a painted still until the first successful WebGL frame. -->
         <div class="sunflower" id="sunflower" aria-hidden="true">
-            <svg class="sunflower-placeholder" viewBox="0 0 300 600" preserveAspectRatio="xMidYMax meet">
-                <defs>
-                    <filter id="wet-edge" x="-10%" y="-10%" width="120%" height="120%">
-                        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/>
-                        <feDisplacementMap in="SourceGraphic" scale="7"/>
-                    </filter>
-                    <radialGradient id="disk" cx="45%" cy="40%" r="60%">
-                        <stop offset="0" stop-color="#7a4a1c"/>
-                        <stop offset="1" stop-color="#3f2410"/>
-                    </radialGradient>
-                </defs>
-                <g class="sway" filter="url(#wet-edge)">
-                    <path d="M152 600 C150 520 158 440 150 360 C144 300 150 250 160 205" fill="none" stroke="#5f8a3a" stroke-width="9" stroke-linecap="round"/>
-                    <path class="leaf leaf-a" d="M150 430 C120 400 78 404 52 428 C86 446 124 450 150 430Z" fill="#6f9a43" opacity=".92"/>
-                    <path class="leaf leaf-b" d="M152 345 C182 314 228 318 252 340 C220 362 180 364 152 345Z" fill="#7aa64b" opacity=".9"/>
-                    <path class="leaf leaf-c" d="M151 500 C178 476 214 482 232 500 C206 518 172 518 151 500Z" fill="#628e3c" opacity=".88"/>
-                    <g class="head" transform="translate(160 190) rotate(-14)">
-                        <g fill="#f1b928" opacity=".95">
-                            <ellipse rx="13" ry="44" transform="rotate(0) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(24) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(48) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(72) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(96) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(120) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(144) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(168) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(192) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(216) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(240) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(264) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(288) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(312) translate(0 -58)"/>
-                            <ellipse rx="13" ry="44" transform="rotate(336) translate(0 -58)"/>
-                        </g>
-                        <g fill="#e39a1c" opacity=".85">
-                            <ellipse rx="11" ry="38" transform="rotate(12) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(60) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(108) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(156) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(204) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(252) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(300) translate(0 -52)"/>
-                            <ellipse rx="11" ry="38" transform="rotate(348) translate(0 -52)"/>
-                        </g>
-                        <circle r="42" fill="url(#disk)"/>
-                        <circle r="30" fill="none" stroke="#2c1909" stroke-width="3" stroke-dasharray="2 5" opacity=".6"/>
-                    </g>
-                </g>
-            </svg>
+            <img class="sunflower-placeholder" src="assets/sunflower.webp?v=20261213b" alt="">
         </div>
     </div>
 </body>
