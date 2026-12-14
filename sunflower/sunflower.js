@@ -13,7 +13,7 @@
 // Dab sizes are in the painting's own "units" (paint.html's `unit`), so they match the
 // background's dabs at any viewport size.
 
-import { light as daylight } from './daylight.js?v=20261213b';
+import { light as daylight } from './daylight.js?v=20261213c';
 
 const TAU = Math.PI * 2;
 const GOLDEN = TAU * (1 - 1 / 1.618033988749895); // 137.508 degrees
@@ -537,6 +537,16 @@ function streaks(THREE) {
 
 // ---------------------------------------------------------------- meadow and clouds
 
+// Whole numbers of waves per cycle keep both the bend and its velocity
+// continuous at the wrap. Vary spacing and strength within the cycle.
+const windRate = TAU / 36;
+function windAt(phase) {
+    const wave = .5 + .5 * cos(5 * phase + .85 * sin(2 * phase) - 2.6);
+    const gust = wave ** 4 * (.72 + .22 * sin(3 * phase + 1));
+    const sway = .5 * sin(3 * phase + 1.3) + .3 * sin(5 * phase + 4.1) + .2 * sin(10 * phase + .5);
+    return { force: .021 + .042 * sway + .1 * gust, gust };
+}
+
 // Grass that moves: a layer of painted blades over the meadow, each rooted where it stands and
 // bending from its base like the stem does. They take their colours from the painting under
 // them, and feel the same wind as the flower, delayed by distance, so a gust is seen crossing
@@ -546,23 +556,30 @@ precision highp float;
 layout(location = 0) in vec4 aR;   // root x, y (px from the layer's top left), length, half width
 layout(location = 1) in vec3 aB;   // lean at rest, phase, depth in the field 0..1
 layout(location = 2) in vec3 aC;
-uniform vec2 uS; uniform vec3 uP, uG[3];   // uP: time, flower x, px per unit
+uniform vec2 uS; uniform vec3 uP;   // wind phase, flower x, px per unit
 uniform vec2 uLight;
 out vec3 c; out vec2 q; flat out int bloom;
 void main() {
     float t = float(gl_VertexID >> 1) / 7., sd = float(gl_VertexID & 1) * 2. - 1.;
-    float tl = uP.x - (aR.x - uP.y) / (420. * uP.z) + .4 * sin(aR.x * .011 / uP.z + aB.z * 4.);
-    float g = 0.;
-    for (int i = 0; i < 3; i++) { float e = (tl - uG[i].x) / uG[i].z; if (e > 0.) g += uG[i].y * e * exp(1. - e); }
-    float f = .021 + .042 * (.5 * sin(.53 * tl + 1.3) + .3 * sin(.91 * tl + 4.1) + .2 * sin(1.67 * tl + .5)) + .1 * g;
-    // The root stays put and the blade curls over more toward its tip.
-    float k = f * 4.6 + sin(tl * (2.2 + aB.y) + aB.y * 40.) * .07 * (.4 + 1.5 * g);
+    // Sample windAt at each blade's delayed phase, even before a gust
+    // reaches the sunflower. No event queue can start or end a gust mid-field.
+    float delay = (aR.x - uP.y) / (420. * uP.z) - .4 * sin(aR.x * .011 / uP.z + aB.z * 4.);
+    float phase = uP.x - ${windRate} * delay;
+    float wave = .5 + .5 * cos(5. * phase + .85 * sin(2. * phase) - 2.6);
+    float gust = wave * wave * wave * wave * (.72 + .22 * sin(3. * phase + 1.));
+    float sway = .5 * sin(3. * phase + 1.3) + .3 * sin(5. * phase + 4.1) + .2 * sin(10. * phase + .5);
+    float force = .021 + .042 * sway + .1 * gust;
+    float flutter = sin(phase * (13. + floor(6. * aB.y)) + aB.y * 40.);
+    float k = force * 4.6 + flutter * .07 * (.4 + 1.5 * gust);
     // A negative width marks a flower head attached to a companion stalk.
     bloom = aR.w < 0. ? 1 : 0;
     float row = t;
     if (bloom == 1) t = 1.;
     float a = aB.x + k * t;
-    vec2 p = abs(k * t) < .002 ? t * vec2(sin(aB.x), -cos(aB.x)) : vec2(cos(aB.x) - cos(a), sin(aB.x) - sin(a)) / k;
+    // Midpoint form of the circular arc stays smooth through zero curvature.
+    float h = .5 * k * t;
+    float chord = t * (1. - h * h * (1. / 6. - h * h / 120.));
+    vec2 p = chord * vec2(sin(aB.x + h), -cos(aB.x + h));
     float w = aR.w * (1. - .25 * t * t) * pow(max(1. - t, 0.), .55) * min(1., t * 9. + .35);
     vec2 pos = aR.xy + p * aR.z + vec2(cos(a), sin(a)) * sd * (w + 1.);
     q = vec2(sd * (w + 1.), w);
@@ -610,7 +627,7 @@ function bladeLayer() {
     gl.useProgram(prog);
     const uni = {
         light: gl.getUniformLocation(prog, 'uLight'), S: gl.getUniformLocation(prog, 'uS'),
-        P: gl.getUniformLocation(prog, 'uP'), G: gl.getUniformLocation(prog, 'uG'),
+        P: gl.getUniformLocation(prog, 'uP'),
     };
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     [[4, 0], [3, 16], [3, 28]].forEach(([n, off], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(i, 1); });
@@ -623,22 +640,21 @@ function bladeLayer() {
         set(blades, top, W, h, dpr) {
             count = blades.length;
             if (!count) { cv.style.display = 'none'; return; }
+            cv.style.display = '';
             cv.width = Math.ceil(W * dpr); cv.height = Math.ceil(h * dpr);
             Object.assign(cv.style, { top: top + 'px', height: cv.height / dpr + 'px', width: cv.width / dpr + 'px' });
             size = [cv.width / dpr, cv.height / dpr];
             gl.viewport(0, 0, cv.width, cv.height);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(blades.flatMap((b) => [b[0], b[1] - top, ...b.slice(2)])), gl.STATIC_DRAW);
         },
-        draw(t, g, fx, unit) {
+        draw(phase, fx, unit) {
             if (!count || gl.isContextLost()) return;
             gl.uniform2f(uni.light, daylight.night, daylight.warm);
             gl.uniform2f(uni.S, size[0], size[1]);
-            gl.uniform3f(uni.P, t, fx, unit);
-            gl.uniform3fv(uni.G, g);
+            gl.uniform3f(uni.P, phase, fx, unit);
             gl.clearColor(0, 0, 0, 0);
             gl.clear(gl.COLOR_BUFFER_BIT);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 16, count);
-            cv.style.display = '';
         },
         destroy() { cv.remove(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
     };
@@ -704,17 +720,14 @@ function scenery(home, host) {
             far.set(blades.slice(0, at), top, m.W, m.H - top, dpr);
             near.set(blades.slice(at), top, m.W, m.H - top, dpr);
         },
-        // t: wind time. gusts: [start, strength, length]. fx: the flower's x on the page. dt: seconds since the last frame.
-        draw(t, gusts, fx, dt, speed) {
+        draw(phase, fx, dt, speed) {
             if (clouds && tile) {
                 cx = (cx + dt * speed * unit) % tile;
                 clouds.style.transform = `translate3d(${cx.toFixed(2)}px,0,0)`;
             }
             if (!near) return;
-            const g = new Float32Array(9).fill(1);
-            gusts.slice(-3).forEach((x, i) => g.set(x, i * 3));
-            for (let i = gusts.length; i < 3; i++) g[i * 3 + 1] = 0;
-            far.draw(t, g, fx, unit); near.draw(t, g, fx, unit);
+            far.draw(phase, fx, unit);
+            near.draw(phase, fx, unit);
         },
         destroy() {
             if (clouds) clouds.removeAttribute('style');
@@ -759,24 +772,20 @@ function mount(THREE, host) {
     const obj = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; };
     const mesh = obj(tri, mMesh), dabs = obj(tri, mDab), base = obj(tri, mBase), light = obj(tri, mLight);
 
-    // ---- wind: one signal. Layered sines that never line up, plus a gust every 4 to 9 s,
-    // pushing a damped spring so the stem overshoots and settles like a real one.
-    const rnd = Math.random;
-    let T = rnd() * 600, th = .02, vth = 0, tz = 0, vtz = 0, flut = .3, nextGust = T + 2 + rnd() * 4;
-    const gusts = [], hist = [];
+    // The stem follows the same wind through a damped spring. Keep T
+    // unwrapped for the independent flutter of individual leaves and petals.
+    let T = 0, th = .02, vth = 0, tz = 0, vtz = 0, flut = .3;
+    const hist = [];
     const stepWind = (dt) => {
-        for (let left = min(dt, .1); left > 1e-5; left -= 1 / 120) {
+        for (let left = dt; left > 1e-5; left -= 1 / 120) {
             const h = min(left, 1 / 120);
             T += h;
-            if (T > nextGust) { gusts.push([T, .45 + .55 * rnd(), .7 + .5 * rnd()]); nextGust = T + 4 + 5 * rnd(); }
-            if (gusts.length && T - gusts[0][0] > 14) gusts.shift();
-            let g = 0;
-            for (const [t0, a, d] of gusts) { const x = (T - t0) / d; g += a * x * exp(1 - x); }
-            const n1 = .5 * sin(.53 * T + 1.3) + .3 * sin(.91 * T + 4.1) + .2 * sin(1.67 * T + .5);
-            const f = force = .021 + .042 * n1 + .1 * g, fz = .012 * sin(.41 * T + 2.2) + .008 * sin(1.13 * T) + .02 * g;
+            const { force: f, gust } = windAt(T * windRate);
+            force = f;
+            const fz = .012 * sin(.41 * T + 2.2) + .008 * sin(1.13 * T) + .02 * gust;
             vth += (10.2 * (f - th) - 2.6 * vth) * h; th += vth * h;   // 0.5 Hz, damping 0.4
             vtz += (10.2 * (fz - tz) - 2.6 * vtz) * h; tz += vtz * h;
-            flut = .3 + .25 * (.5 + .5 * sin(1.9 * T + 2) * sin(.7 * T)) + 1.1 * g;
+            flut = .3 + .25 * (.5 + .5 * sin(1.9 * T + 2) * sin(.7 * T)) + 1.1 * gust;
         }
         hist.push([T, th]);
         while (hist.length > 2 && hist[1][0] < T - .4) hist.shift();   // the head follows 0.4 s late
@@ -786,17 +795,20 @@ function mount(THREE, host) {
         return !b || t <= a[0] ? a[1] : a[1] + (b[1] - a[1]) * clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
     };
 
-    const draw = (dt = 0) => {
+    const draw = (dt = 0, repaintFlower = true) => {
         if (!model) return;
+        const calm = still.matches;
+        // Grass and clouds follow every display frame. Only the multi-pass
+        // oil paint rendering of the sunflower keeps its slower cadence.
+        land.draw(calm ? 0 : (T * windRate) % TAU, hostX, calm ? 0 : dt, 3 + 4 * flut);
+        if (!repaintFlower) return;
         const { phase, night, warm, sun, moon } = daylight;
         // Ease back to ambient light while the sun and moon trade places.
         U.uSun.value.set(-.59 + .65 * (phase - .5) * (sun + moon), .15 + .8 * sin(phase * PI), .6).normalize();
         U.uLight.value.set(night, warm);
-        const calm = still.matches;
         if (calm) model.pose(.02, 0, .02, 0, 0); else model.pose(th, tz, hist.length ? lagged() : th, flut, T);
         U.uDrop.value = model.dropU.value;
         U.uGr.value = (calm ? .021 : force) * 95 * unitPx / model.ppw;
-        try { land.draw(calm ? 0 : T, calm ? [] : gusts, hostX, calm ? 0 : dt, 3 + 4 * flut); } catch (e) { /* the scenery is a nicety */ }
         R.setRenderTarget(rtM); R.clear(); R.render(mesh, cam);
         R.setRenderTarget(rtP); R.clear(); R.render(base, cam); R.render(dabs, cam);
         R.setRenderTarget(null); R.clear(); R.render(light, cam);
@@ -811,10 +823,12 @@ function mount(THREE, host) {
         raf = 0;
         if (dead) return;
         try {
-            stepWind(last ? (now - last) / 1000 : 1 / 60);
+            const dt = last ? min((now - last) / 1000, .05) : 1 / 60;
             last = now;
-            // Twelve frames a second, like painted animation: at sixty the paint moves too smoothly.
-            if (now - drawn > 1000 / 12 - 4) { draw(min((now - drawn) / 1000, .25)); drawn = now; }
+            stepWind(dt);
+            const repaint = now - drawn > 1000 / 12 - 4;
+            draw(dt, repaint);
+            if (repaint) drawn = now;
         } catch (e) { return fail(e); }
         kick();
     };

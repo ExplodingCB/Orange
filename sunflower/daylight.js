@@ -1,27 +1,26 @@
-// The same local clock drives the painting, the WebGL lights and the page colours.
-// Each stop is [local hour, night paint, warmth, sun, moon]. Midnight wraps.
-const stops = [
-    [0,     1,   0,  0, 1],
-    [4.75,  1,   0,  0, 1],
-    [5.75, .86, .4,  0, 0],
-    [6.75, .35,  1,  1, 0],
-    [9,     0, .15,  1, 0],
-    [12,    0,   0,  1, 0],
-    [16,    0, .25,  1, 0],
-    [18.5, .32,  1,  1, 0],
-    [19.5, .83, .6,  0, 0],
-    [21,    1,   0,  0, 1],
-    [24,    1,   0,  0, 1],
-];
+import { sunlight } from './solar.js?v=20261213c';
+import { zones } from './zones.js?v=20261213c';
 
-function sample(date) {
-    const hour = date.getHours() + date.getMinutes() / 60;
-    const i = stops.findIndex(([h]) => h > hour);
-    const a = stops[i - 1], b = stops[i];
-    const t = (hour - a[0]) / (b[0] - a[0]);
-    const [, night, warm, sun, moon] = a.map((v, k) => v + (b[k] - v) * t * t * (3 - 2 * t));
-    const phase = sun ? (hour - 5.75) / 13.75 : ((hour + 4.5) % 24) / 10.25;
-    return { night, warm, sun, moon, phase, evening: hour > 12 };
+// Paint immediately, even on a static preview or when the network location
+// is missing. A time zone alone cannot distinguish Seattle and Los Angeles.
+let locationHint;
+function coordinates(date) {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (locationHint) {
+        const { lat, lon, timezone } = locationHint;
+        // A distant VPN exit is a worse estimate than the device's zone.
+        if (!timezone || timezone === zone || sameClock(date, zone, timezone)) return [lat, lon];
+    }
+    return zones[zone] || [0, -date.getTimezoneOffset() / 4];
+}
+
+function sameClock(date, a, b) {
+    try {
+        const time = timeZone => new Intl.DateTimeFormat('en', { timeZone, timeStyle: 'short' }).format(date);
+        return time(a) === time(b);
+    } catch {
+        return false;
+    }
 }
 
 export let light;
@@ -120,42 +119,54 @@ function paintSky() {
         return;
     }
     if (!moon) return;
-    const gold = '#fff5bc';
-    glow(x, y, radius * 5, gold, moon * .23);
-    glow(x, y, radius * 2.1, gold, moon * .21);
+    // A cool wash around the whole moon, then earthshine on the unlit side.
+    glow(x, y, radius * 5.4, '#80baff', moon * .24);
+    glow(x, y, radius * 2.6, '#c3e2ff', moon * .23);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(radius, radius);
-    ctx.rotate(-.38);
-    // Lay the halo down in uneven ribbons, then clip finer marks to the lit face.
-    function arcs(count, inner, outer) {
-        ctx.lineCap = 'round';
-        for (let i = 0; i < count; i++) {
-            const r = inner + rand() * (outer - inner), a = rand() * tau;
-            ctx.strokeStyle = i % 3 ? '#fffde1' : gold;
-            ctx.lineWidth = .02 + rand() * .13;
-            ctx.globalAlpha = moon * (.14 + rand() * .56) * Math.min(1, (2.4 - r) * .52);
-            ctx.beginPath();
-            ctx.ellipse((rand() - .5) * .26, (rand() - .5) * .17, r, r * 1.09, .4, a, a + .1 + rand() * .84);
-            ctx.stroke();
-        }
-    }
-    arcs(100, 1.08, 2.36);
-    ctx.fillStyle = '#ffe397';
-    ctx.globalAlpha = moon;
+    ctx.rotate(-.58);
     ctx.beginPath();
-    // Two intersecting circles leave the unlit side open to the blue sky.
-    const a = Math.acos(.32);
-    ctx.arc(0, 0, 1, a, tau - a);
-    ctx.arc(.64, 0, 1, Math.PI + a, Math.PI - a, true);
+    ctx.arc(0, 0, 1, 0, tau);
+    const shade = ctx.createRadialGradient(0, 0, .24, 0, 0, 1);
+    shade.addColorStop(0, '#243c71');
+    shade.addColorStop(1, '#34538a50');
+    ctx.globalAlpha = moon * .77;
+    ctx.fillStyle = shade;
     ctx.fill();
+
+    // The inner edge is a projected half ellipse. The two curves meet
+    // tangentially at the tips, even when the crescent is phone-sized.
+    const face = ctx.createLinearGradient(-.9, .3, 0, -.3);
+    face.addColorStop(0, '#fffbe1');
+    face.addColorStop(.55, '#ffedba');
+    face.addColorStop(1, '#e6ca9a');
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, .5 * Math.PI, 1.5 * Math.PI);
+    ctx.ellipse(0, 0, .32, 1, 0, -.5 * Math.PI, .5 * Math.PI, true);
+    ctx.globalAlpha = moon;
+    ctx.fillStyle = face;
+    ctx.shadowColor = '#fff1bcaa';
+    ctx.shadowBlur = radius * scale * .35;
+    ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.clip();
-    arcs(110, .03, 1.04);
+
+    // Short overlapping marks break up the flat colour of the crescent.
+    for (let i = 0; i < 170; i++) {
+        const u = -.98 + rand() * .95, v = rand() * 2 - 1;
+        ctx.fillStyle = i % 3 ? '#fffef0' : '#bd9375';
+        ctx.globalAlpha = moon * (.04 + .12 * rand());
+        ctx.beginPath();
+        ctx.ellipse(u, v, .025 + .14 * rand(), .01 + .045 * rand(), .5 + .24 * v, 0, tau);
+        ctx.fill();
+    }
     ctx.restore();
 }
 
 function update() {
-    light = sample(new Date());
+    const now = new Date();
+    light = sunlight(now, ...coordinates(now));
     const { night, warm } = light;
     const root = document.documentElement;
     root.style.setProperty('--night', night);
@@ -176,3 +187,13 @@ new ResizeObserver(paintSky).observe(home);
 setInterval(() => { if (!document.hidden) update(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
 window.addEventListener('pageshow', event => { if (event.persisted) update(); });
+
+// No browser location permission, third-party service or persisted coordinates.
+fetch('/api/sky')
+    .then(response => response.ok ? response.json() : null)
+    .then(hint => {
+        if (!Number.isFinite(hint?.lat) || !Number.isFinite(hint?.lon)) return;
+        locationHint = hint;
+        update();
+    })
+    .catch(() => { /* Keep the time-zone estimate when offline. */ });
