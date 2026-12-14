@@ -1,8 +1,7 @@
 import { sunlight } from './solar.js?v=20261213c';
 import { zones } from './zones.js?v=20261213c';
 
-// Paint immediately, even on a static preview or when the network location
-// is missing. A time zone alone cannot distinguish Seattle and Los Angeles.
+// A time zone alone cannot distinguish Seattle and Los Angeles.
 let locationHint;
 function coordinates(date) {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -182,18 +181,38 @@ function update() {
     window.dispatchEvent(new Event('lightchange'));
 }
 
-update();
-new ResizeObserver(paintSky).observe(home);
-setInterval(() => { if (!document.hidden) update(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
-window.addEventListener('pageshow', event => { if (event.persisted) update(); });
+// Use the same responsive assets as CSS, including the mobile crop.
+export function backgroundUrl(element, pseudo = null) {
+    return /url\(["']?(.+?)["']?\)/.exec(getComputedStyle(element, pseudo).backgroundImage)?.[1];
+}
 
-// No browser location permission, third-party service or persisted coordinates.
-fetch('/api/sky')
-    .then(response => response.ok ? response.json() : null)
-    .then(hint => {
-        if (!Number.isFinite(hint?.lat) || !Number.isFinite(hint?.lon)) return;
-        locationHint = hint;
-        update();
-    })
-    .catch(() => { /* Keep the time-zone estimate when offline. */ });
+async function startClock() {
+    // The location request starts in the head. Give it a short window to
+    // settle before painting. A late answer is used on the next clock tick.
+    const hint = fetch('/api/sky')
+        .then(response => response.ok ? response.json() : null)
+        .then(value => {
+            if (Number.isFinite(value?.lat) && Number.isFinite(value?.lon)) locationHint = value;
+        })
+        .catch(() => { /* Use the browser's time zone. */ });
+    await Promise.race([hint, new Promise(resolve => setTimeout(resolve, 400))]);
+    update();
+    new ResizeObserver(paintSky).observe(home);
+    setInterval(() => { if (!document.hidden) update(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+    window.addEventListener('pageshow', event => { if (event.persisted) update(); });
+}
+
+export const lightReady = startClock();
+
+export const paintingReady = lightReady.then(async () => {
+    const urls = [backgroundUrl(home.querySelector('.clouds'))];
+    if (light.night < 1) urls.push(backgroundUrl(document.body));
+    if (light.night > 0) urls.push(backgroundUrl(home, '::before'));
+    const paintings = urls.filter(Boolean).map(url => {
+        const image = new Image();
+        image.src = url;
+        return image.decode();
+    });
+    await Promise.allSettled([document.fonts.ready, ...paintings]);
+});

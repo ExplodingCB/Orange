@@ -13,7 +13,7 @@
 // Dab sizes are in the painting's own "units" (paint.html's `unit`), so they match the
 // background's dabs at any viewport size.
 
-import { light as daylight } from './daylight.js?v=20261213c';
+import { light as daylight, lightReady, paintingReady, backgroundUrl } from './daylight.js?v=20261213d';
 
 const TAU = Math.PI * 2;
 const GOLDEN = TAU * (1 - 1 / 1.618033988749895); // 137.508 degrees
@@ -813,9 +813,16 @@ function mount(THREE, host) {
         R.setRenderTarget(rtP); R.clear(); R.render(base, cam); R.render(dabs, cam);
         R.setRenderTarget(null); R.clear(); R.render(light, cam);
         if (shaderFailed) throw new Error('shader failed to compile');
-        if (!shown) {   // the stand-in goes once a real frame is on screen
+        if (!shown) {
             shown = true;
-            requestAnimationFrame(() => { if (!dead) standIn?.remove(); });
+            // If the network was slow enough to show the still, fade it
+            // out over the incoming canvas so the flower never disappears.
+            if (standIn && !standIn.hidden && !calm) {
+                const fade = standIn.animate([{ opacity: 1 }, { opacity: 0 }], 240);
+                fade.onfinish = () => { if (!dead) standIn.remove(); };
+            } else {
+                standIn?.remove();
+            }
         }
     };
     const fail = (e) => { if (dead) return; destroy(); console.warn('Sunflower: 3D view unavailable, keeping the drawing.', e); };
@@ -852,7 +859,7 @@ function mount(THREE, host) {
     // stem can take their colours from the meadow they stand in (paint.html's pick()).
     let field = null, fieldUrl = '';
     const readField = () => {
-        const url = /url\(["']?(.+?)["']?\)/.exec(getComputedStyle(document.body).backgroundImage)?.[1];
+        const url = backgroundUrl(document.body);
         if (!url || url === fieldUrl) return;
         fieldUrl = url;
         const img = new Image();
@@ -940,7 +947,10 @@ function mount(THREE, host) {
         if (!gl.isContextLost()) R.forceContextLoss();
         canvas.remove();
         land.destroy();
-        if (standIn && !standIn.isConnected) host.appendChild(standIn);
+        if (standIn) {
+            standIn.hidden = false;
+            if (!standIn.isConnected) host.appendChild(standIn);
+        }
     }
     host.appendChild(canvas);
     document.addEventListener('visibilitychange', onVis);
@@ -958,14 +968,28 @@ function mount(THREE, host) {
 async function start() {
     const host = document.getElementById('sunflower');
     if (!host) return;
+    // Don't briefly show two different poses while WebGL starts up.
+    const still = host.querySelector('.sunflower-placeholder');
+    if (still) still.hidden = true;
+    const fallback = setTimeout(() => { if (still) still.hidden = false; }, 3000);
     try {
-        const THREE = await import('three');
+        const [THREE] = await Promise.all([import('three'), lightReady]);
         mount(THREE, host);
     } catch (e) {
+        if (still) still.hidden = false;
         host.querySelector('canvas')?.remove();
         console.warn('Sunflower: 3D view unavailable, keeping the drawing.', e);
+    } finally {
+        clearTimeout(fallback);
     }
 }
-start();
+
+// The links and sky can appear even when the 3D library is slow or blocked.
+const flower = start();
+Promise.allSettled([
+    paintingReady,
+    Promise.race([flower, new Promise(resolve => setTimeout(resolve, 350))]),
+]).then(() => document.documentElement.removeAttribute('data-loading'));
+
 // Coming back from the back/forward cache after pagehide tore everything down.
 addEventListener('pageshow', (e) => { if (e.persisted) start(); });

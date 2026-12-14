@@ -28,7 +28,7 @@ body {
     font-size: 1rem;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
-    background: #8fb6db url("assets/sky-wide.webp?v=20261213") center 75% / cover no-repeat;
+    background: var(--sky-edge) url("assets/sky-wide.webp?v=20261213") center 75% / cover no-repeat;
 }
 @media (max-aspect-ratio: 4/5) {
     body { background-image: url("assets/sky-tall.webp?v=20261213"); background-position: center bottom; }
@@ -57,7 +57,8 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
 }
 [data-night] .home::before {
     content: "";
-    background: url("assets/night-wide.webp?v=20261213") center 75% / cover no-repeat;
+    /* Keep daylight covered even if the night painting hasn't arrived. */
+    background: #172649 url("assets/night-wide.webp?v=20261213") center 75% / cover no-repeat;
     opacity: var(--night);
 }
 @media (max-aspect-ratio: 4/5) {
@@ -191,6 +192,13 @@ a:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; border-rad
     pointer-events: none;
 }
 .sunflower canvas { display: block; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+    html { transition: background-color .24s ease-out; }
+    body { transition: opacity .24s ease-out; }
+    /* The renderer can arrive after the page on a slow connection. */
+    .sunflower canvas, .meadow { animation: reveal .24s ease-out; }
+}
+@keyframes reveal { from { opacity: 0; } }
 .sunflower-placeholder {
     position: absolute;
     inset: 0;

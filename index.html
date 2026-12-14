@@ -6,7 +6,16 @@
     <title>Chase Culbertson</title>
     <meta name="description" content="Chase Culbertson studies Computer Engineering at Purdue, builds software, and is CEO of SculptorAI, a nonprofit AI research lab.">
     <meta name="author" content="Chase Culbertson">
-    <meta name="theme-color" content="#7ba0d0">
+    <meta name="theme-color" content="#172649">
+    <style>
+        html[data-loading] { background: #172649; }
+        [data-loading] body { opacity: 0; }
+    </style>
+    <script>
+        // Never leave the links hidden if a module or an image stalls.
+        document.documentElement.setAttribute('data-loading', '');
+        setTimeout(() => document.documentElement.removeAttribute('data-loading'), 2000);
+    </script>
     <link rel="canonical" href="https://explodingcb.com/">
 
     <meta property="og:type" content="website">
@@ -32,16 +41,16 @@
 
     <link rel="icon" href="assets/logo.svg?v=20261030" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/chase.png">
-    <link rel="preload" as="image" href="assets/sky-wide.webp?v=20261213" media="(min-aspect-ratio: 4/5)" fetchpriority="high">
-    <link rel="preload" as="image" href="assets/sky-tall.webp?v=20261213" media="(max-aspect-ratio: 4/5)" fetchpriority="high">
+    <link rel="preload" as="fetch" href="/api/sky" crossorigin>
+    <link rel="modulepreload" href="sunflower/solar.js?v=20261213c">
+    <link rel="modulepreload" href="sunflower/zones.js?v=20261213c">
+    <link rel="modulepreload" href="sunflower/daylight.js?v=20261213d">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,600,100,1&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="home.css?v=20261213b">
-    <link rel="preload" as="fetch" href="/api/sky" crossorigin>
-    <link rel="modulepreload" href="sunflower/daylight.js?v=20261213c">
+    <link rel="stylesheet" href="home.css?v=20261213d">
     <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }</script>
-    <script type="module" src="sunflower/sunflower.js?v=20261213c"></script>
+    <script type="module" src="sunflower/sunflower.js?v=20261213d"></script>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -143,9 +152,9 @@
             <a href="mailto:chase@explodingcb.com" aria-label="Email chase@explodingcb.com"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z"/></svg></a>
         </footer>
 
-        <!-- Keep a painted still until the first successful WebGL frame. -->
+        <!-- The painted still is for devices without WebGL or JavaScript. -->
         <div class="sunflower" id="sunflower" aria-hidden="true">
-            <img class="sunflower-placeholder" src="assets/sunflower.webp?v=20261213b" alt="">
+            <img class="sunflower-placeholder" src="assets/sunflower.webp?v=20261213b" fetchpriority="low" alt="">
         </div>
     </div>
 </body>
